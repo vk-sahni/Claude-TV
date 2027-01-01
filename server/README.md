@@ -3,6 +3,17 @@
 Lets people use Couchside without an API key. They sign in with an email code, get a few free questions, and the
 server asks Claude with your key. It stores emails, sign-ins and question counts. It never stores questions or answers.
 
+## Phones, computers and other TVs
+
+The server's own address is the web app (`web/`): the same account and question limits as the TV app, in any modern browser.
+There is nothing to build. To add it like an app:
+
+- **iPhone, iPad:** open the address in Safari, then Share → Add to Home Screen
+- **Android phone, Windows, Mac, Linux:** open it in Chrome or Edge, then menu → Install (or Add to Home screen)
+- **Other TVs (Samsung, LG):** open it in the TV's browser. Not yet tried on a real one.
+
+Chats are kept on each device and don't sync between devices.
+
 ## Try it on your computer
 
 Needs Node 22.18 or later.
@@ -13,7 +24,7 @@ ANTHROPIC_API_KEY=... SERVER_SECRET=$(openssl rand -hex 32) DEV_PRINT_CODES=1 np
 npm test
 ```
 
-`DEV_PRINT_CODES=1` prints sign-in codes instead of emailing them, and is refused on an https address.
+Then open http://localhost:8080. `DEV_PRINT_CODES=1` prints sign-in codes instead of emailing them, and is refused on an https address.
 
 ## Put it online
 

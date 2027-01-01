@@ -177,6 +177,21 @@ test('bad input and strangers are turned away', async () => {
   assert.equal(canonicalEmail('a@b.com\r\nBcc: c@d.com'), null)
 })
 
+test('the web app is served with a strict policy, and answers suit the screen', async () => {
+  for (const path of ['/', '/app.js', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']) {
+    const r = await fetch(url + path)
+    assert.equal(r.status, 200, path)
+    assert.match(r.headers.get('content-security-policy')!, /script-src 'self';/)
+    await r.arrayBuffer()
+  }
+  assert.equal((await fetch(url + '/src/main.ts')).status, 404)
+  const token = await signIn()
+  await call('/v1/ask', question, token)
+  assert.match(lastRequest.system, /TV app/)
+  await call('/v1/ask', { ...question, screen: 'web' }, token)
+  assert.match(lastRequest.system, /phones and computers/)
+})
+
 test('unsafe settings are refused', () => {
   const ok = { SERVER_SECRET: 's'.repeat(32) }
   assert.throws(() => loadConfig({ DEV_PRINT_CODES: '1' }), /SERVER_SECRET/)

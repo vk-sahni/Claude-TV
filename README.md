@@ -37,6 +37,7 @@ Then open Couchside, choose **Connect API key**, and scan the QR code with a pho
 
 - **Own key** (the default build): each person connects their own API key. This README describes that version.
 - **Sign-in:** people sign in with their email and use a Couchside server that you run, with a free trial and limits.
+  The same server also gives you a web app for iPhone, Android, Windows, Mac and Linux.
   It uses one model chosen by the server and has no web search. See [server/README.md](server/README.md).
 
 ## Remote control

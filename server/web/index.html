@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10171a">
+<meta name="description" content="Ask Claude from your phone, computer or TV. Couchside is an independent app, not made by Anthropic.">
+<title>Couchside</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+<body>
+<main id="signin" hidden>
+  <img src="/icon-192.png" alt="" width="72" height="72">
+  <h1>Couchside</h1>
+  <p class="muted">Ask Claude anything. Your first questions are free.</p>
+  <form id="email-form">
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <button class="primary">Email me a code</button>
+  </form>
+  <form id="code-form" hidden>
+    <label for="digits">6-digit code from the email</label>
+    <input id="digits" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+    <button class="primary">Sign in</button>
+    <button type="button" id="other-email">Use a different email</button>
+  </form>
+  <p id="signin-message" class="warn" role="status"></p>
+  <p class="muted small">Couchside is an independent app, not made by Anthropic.</p>
+</main>
+
+<div id="app" hidden>
+  <nav id="side" aria-label="Chats">
+    <button id="new" class="primary">New chat</button>
+    <div id="chats"></div>
+    <div id="account">
+      <p id="who" class="small"></p>
+      <p id="left" class="muted small"></p>
+      <button id="sign-out">Sign out</button>
+      <button id="delete-account">Delete my account</button>
+    </div>
+  </nav>
+  <button id="shade" aria-label="Close menu" hidden></button>
+  <section id="chat">
+    <header>
+      <button id="menu" aria-label="Chats and account" aria-controls="side" aria-expanded="false">☰</button>
+      <h2 id="title">New chat</h2>
+      <button id="delete-chat">Delete</button>
+    </header>
+    <div id="scroll" tabindex="0" aria-label="Conversation"><div id="turns"></div></div>
+    <form id="ask">
+      <p id="status" class="warn" role="status"></p>
+      <div id="bar">
+        <textarea id="question" rows="1" placeholder="Ask Claude" aria-label="Your question"></textarea>
+        <button id="send" class="primary">Ask</button>
+      </div>
+    </form>
+  </section>
+</div>
+<noscript>Couchside needs JavaScript turned on.</noscript>
+</body>
+</html>

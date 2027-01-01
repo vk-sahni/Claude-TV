@@ -4,7 +4,13 @@ import type { Config } from './config.ts'
 export type Turn = { role: 'user' | 'assistant'; text: string }
 export type Outcome = { kind: 'done'; note: string | null } | { kind: 'failed'; message: string }
 
-const SYSTEM = `You are answering in a TV app. People read your answers from a sofa several metres away, and sometimes have them read aloud, often with others in the room. Lead with the answer, keep paragraphs short, and prefer a few sentences or a short list unless they ask for depth. Avoid wide tables and long code blocks. They type with a remote or dictate, so expect brief or misheard wording. You can't search the web here; if an answer depends on recent events, say that it may be out of date.`
+export type Screen = 'tv' | 'web'
+
+const SETTING: Record<Screen, string> = {
+  tv: 'You are answering in a TV app. People read your answers from a sofa several metres away, and sometimes have them read aloud, often with others in the room. Avoid long code blocks. They type with a remote or dictate, so expect brief or misheard wording.',
+  web: 'You are answering in an app that people use on phones and computers.',
+}
+const STYLE = `Lead with the answer, keep paragraphs short, and prefer a few sentences or a short list unless they ask for depth. Don't use tables, which the app can't display. You can't search the web here; if an answer depends on recent events, say that it may be out of date.`
 
 export class Claude {
   private client: Anthropic
@@ -16,7 +22,7 @@ export class Claude {
   }
 
   /** Streams an answer to onText and reports what it cost, in millionths of a dollar, exactly once. */
-  async answer(userId: string, turns: Turn[], signal: AbortSignal, onText: (text: string) => void, onCost: (micros: number) => void): Promise<Outcome> {
+  async answer(userId: string, turns: Turn[], screen: Screen, signal: AbortSignal, onText: (text: string) => void, onCost: (micros: number) => void): Promise<Outcome> {
     const { inputPrice, outputPrice, maxTokens, model } = this.config
     // Dollars per million tokens is the same number as millionths of a dollar per token.
     const cost = (u: Anthropic.Usage) =>
@@ -25,7 +31,7 @@ export class Claude {
     const stream = this.client.messages.stream({
       model,
       max_tokens: maxTokens,
-      system: `${SYSTEM} Today is ${today}.`,
+      system: `${SETTING[screen]} ${STYLE} Today is ${today}.`,
       output_config: { effort: 'low' },
       metadata: { user_id: userId },
       messages: turns.map(t => ({ role: t.role, content: t.text })),

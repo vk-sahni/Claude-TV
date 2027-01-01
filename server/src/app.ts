@@ -2,11 +2,12 @@ import { getConnInfo } from '@hono/node-server/conninfo'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
-import type { Claude, Turn } from './claude.ts'
+import type { Claude, Screen, Turn } from './claude.ts'
 import type { Config } from './config.ts'
 import type { SendCode } from './mail.ts'
 import { PAGE } from './page.ts'
 import { canonicalEmail, type Store, type User } from './store.ts'
+import { addWebApp } from './web.ts'
 
 /** Allows `max` hits per key in each window. Kept in memory: this server runs as one process. */
 class Throttle {
@@ -63,6 +64,7 @@ export function createApp(config: Config, store: Store, claude: Claude, sendCode
     return c.json({ error: 'Something went wrong. Try again.' }, 500)
   })
   app.get('/health', c => c.text('ok'))
+  addWebApp(app)
 
   // ---- Signing in: the TV shows a code, and a phone approves it by email ----
 
@@ -138,7 +140,9 @@ export function createApp(config: Config, store: Store, claude: Claude, sendCode
   app.post('/v1/ask', async c => {
     const user = store.userFor(session(c))
     if (!user) return signedOut(c)
-    const turns = parseTurns((await body(c)).turns)
+    const input = await body(c)
+    const turns = parseTurns(input.turns)
+    const screen: Screen = input.screen === 'web' ? 'web' : 'tv'
     if (!turns) return fail(c, 400, 'That question couldn’t be read. Start a new chat and try again.')
     if (turns.reduce((n, t) => n + t.text.length, 0) > config.maxChatChars) {
       return fail(c, 413, 'This chat has grown too long. Start a new one to carry on.')
@@ -161,7 +165,7 @@ export function createApp(config: Config, store: Store, claude: Claude, sendCode
       let answered = false
       const send = (event: string, data: unknown) => stream.writeSSE({ event, data: JSON.stringify(data) })
       try {
-        const outcome = await claude.answer(user.id, turns, abort.signal, delta => {
+        const outcome = await claude.answer(user.id, turns, screen, abort.signal, delta => {
           answered = true
           send('text', { text: delta }).catch(() => {})
         }, micros => store.addSpend(micros))
