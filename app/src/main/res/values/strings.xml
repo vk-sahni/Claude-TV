@@ -13,6 +13,9 @@
     <string name="empty_title">What’s on your mind?</string>
     <string name="empty_no_key_title">One step before you start</string>
     <string name="empty_no_key_body">Couchside needs an API key from your Claude Console account. You can send it from your phone.</string>
+    <string name="empty_signed_out_title">Sign in to start</string>
+    <string name="empty_signed_out_body">Scan a code with your phone and sign in with your email. Your first questions are free.</string>
+    <string name="sign_in">Sign in</string>
     <string name="connect">Connect API key</string>
     <string-array name="starters">
         <item>Suggest three films for tonight. Ask me what mood we’re in first.</item>

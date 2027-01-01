@@ -39,7 +39,7 @@ class MainActivity : Activity() {
     private lateinit var read: Button
 
     private var chat = Chat()
-    private var call: ClaudeService.Call? = null
+    private var call: Answerer.Call? = null
     private var question: View? = null
     private var tts: TextToSpeech? = null
     private var reading = false
@@ -173,7 +173,11 @@ class MainActivity : Activity() {
     }
 
     private fun showEmpty(hasKey: Boolean) {
-        findViewById<TextView>(R.id.empty_title).setText(if (hasKey) R.string.empty_title else R.string.empty_no_key_title)
+        val hosted = app.hosted != null
+        findViewById<TextView>(R.id.empty_title).setText(
+            if (hasKey) R.string.empty_title else if (hosted) R.string.empty_signed_out_title else R.string.empty_no_key_title
+        )
+        findViewById<TextView>(R.id.empty_body).setText(if (hosted) R.string.empty_signed_out_body else R.string.empty_no_key_body)
         findViewById<View>(R.id.empty_body).visibility = if (hasKey) View.GONE else View.VISIBLE
         val box = findViewById<LinearLayout>(R.id.starters)
         box.removeAllViews()
@@ -182,7 +186,7 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = dp(10) })
         if (hasKey) resources.getStringArray(R.array.starters).forEach { s -> add(s) { submit(s) } }
-        else add(getString(R.string.connect)) { openSettings() }
+        else add(getString(if (hosted) R.string.sign_in else R.string.connect)) { openSettings() }
     }
 
     private fun focusStart() {
@@ -210,7 +214,7 @@ class MainActivity : Activity() {
         status("Thinking…")
 
         // Drops callbacks from a request that the viewer has already left behind.
-        var mine: ClaudeService.Call? = null
+        var mine: Answerer.Call? = null
         fun ifCurrent(block: () -> Unit) = main.post { if (call != null && call === mine) block() }
 
         var latest = ""

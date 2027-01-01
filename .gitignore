@@ -8,3 +8,8 @@ keystore.properties
 *.apk
 .idea/
 *.iml
+node_modules/
+.env
+*.db
+*.db-shm
+*.db-wal

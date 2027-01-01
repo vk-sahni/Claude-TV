@@ -33,6 +33,12 @@ Newer TVs show a different port, and ask you to run `adb pair` first.
 
 Then open Couchside, choose **Connect API key**, and scan the QR code with a phone on the same Wi-Fi.
 
+## Two versions
+
+- **Own key** (the default build): each person connects their own API key. This README describes that version.
+- **Sign-in:** people sign in with their email and use a Couchside server that you run, with a free trial and limits.
+  It uses one model chosen by the server and has no web search. See [server/README.md](server/README.md).
+
 ## Remote control
 
 | Key | Does |
@@ -46,6 +52,9 @@ Then open Couchside, choose **Connect API key**, and scan the QR code with a pho
 The **Speak** button appears only if the TV has a speech recogniser. Most keyboards also have a microphone key.
 
 ## Privacy
+
+In the sign-in version, questions pass through the Couchside server on their way to Anthropic and aren't stored there.
+In the own-key version:
 
 Questions go from the TV to Anthropic's API and nowhere else. The API key is encrypted with a key held in the
 Android Keystore. When you send it from your phone it is masked with a one-time code from the QR code, so it

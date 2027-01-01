@@ -21,8 +21,13 @@ android {
         applicationId = "dev.couchside.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+        // Set to the address of a Couchside server to build the version people sign in to.
+        // Left empty, each person uses their own API key.
+        val serverUrl = (project.findProperty("couchsideServerUrl") as String?).orEmpty().trimEnd('/')
+        require(serverUrl.isEmpty() || Regex("https://[A-Za-z0-9.:-]+").matches(serverUrl)) { "couchsideServerUrl must be an https address" }
+        buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
     }
 
     signingConfigs {
@@ -44,6 +49,7 @@ android {
         }
     }
 
+    buildFeatures.buildConfig = true
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

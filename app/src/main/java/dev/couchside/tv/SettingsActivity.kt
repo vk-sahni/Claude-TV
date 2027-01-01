@@ -17,6 +17,7 @@ import android.widget.TextView
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import kotlin.concurrent.thread
 
 class SettingsActivity : Activity() {
     private var pairing: PairingServer? = null
@@ -29,12 +30,33 @@ class SettingsActivity : Activity() {
         setContentView(R.layout.activity_settings)
         val prefs = app.prefs
 
-        row({ "Model: ${prefs.model.label} (${prefs.model.note})" }) { prefs.model = prefs.model.next() }
-        row({ "Thinking: ${prefs.depth.label}" }) { prefs.depth = prefs.depth.next() }
-        row({ "Web search: ${if (prefs.webSearch) "On" else "Off"}" }) { prefs.webSearch = !prefs.webSearch }
+        if (app.hosted == null) {
+            row({ "Model: ${prefs.model.label} (${prefs.model.note})" }) { prefs.model = prefs.model.next() }
+            row({ "Thinking: ${prefs.depth.label}" }) { prefs.depth = prefs.depth.next() }
+            row({ "Web search: ${if (prefs.webSearch) "On" else "Off"}" }) { prefs.webSearch = !prefs.webSearch }
+        }
         row({ "Text size: ${prefs.textSize.label}" }) { prefs.textSize = prefs.textSize.next() }
-        row({ if (app.vault.read() == null) "Type API key with the remote" else "Remove API key" }) {
-            if (app.vault.read() == null) typeKey() else confirm("Remove the API key from this TV?", "Remove") { setKey(null) }
+        val hosted = app.hosted
+        if (hosted == null) {
+            row({ if (app.vault.read() == null) "Type API key with the remote" else "Remove API key" }) {
+                if (app.vault.read() == null) typeKey() else confirm("Remove the API key from this TV?", "Remove") { setKey(null) }
+            }
+        } else {
+            row({ if (app.vault.read() == null) "Get a new code" else "Sign out" }) {
+                val token = app.vault.read()
+                if (token == null) startSignIn(hosted) else confirm("Sign out of this TV?", "Sign out") {
+                    inBackground({ hosted.signOut(token) }) {}
+                    setKey(null)
+                }
+            }
+            row({ "Delete my account" }) {
+                val token = app.vault.read() ?: return@row message("Sign in first.")
+                confirm("Delete your account? Any time left on a plan is lost. Chats saved on this TV stay until you delete them.", "Delete") {
+                    inBackground({ hosted.deleteAccount(token) }) { result ->
+                        result.onSuccess { setKey(null) }.onFailure { message(it.message.orEmpty()) }
+                    }
+                }
+            }
         }
         row({ "Delete all chats" }) { confirm("Delete every saved chat?", "Delete") { app.chats.clear() } }
         row({ "Done" }) { finish() }
@@ -49,6 +71,8 @@ class SettingsActivity : Activity() {
     override fun onStop() {
         super.onStop()
         stopPairing()
+        signIn?.cancelled = true
+        signIn = null
     }
 
     private inline fun <reified T : Enum<T>> T.next(): T = enumValues<T>().let { it[(ordinal + 1) % it.size] }
@@ -67,6 +91,7 @@ class SettingsActivity : Activity() {
         val body = findViewById<TextView>(R.id.pair_body)
         val qr = findViewById<ImageView>(R.id.qr)
         qr.visibility = View.GONE
+        app.hosted?.let { return showAccount(it, title, body) }
         if (app.vault.read() != null) {
             stopPairing()
             title.text = "API key connected"
@@ -89,15 +114,83 @@ class SettingsActivity : Activity() {
             "API use is billed there, separately from a claude.ai subscription."
     }
 
+    // ---- Signing in to a Couchside server ----
+
+    private class SignIn { @Volatile var cancelled = false }
+    private var signIn: SignIn? = null
+
+    private fun showAccount(hosted: HostedService, title: TextView, body: TextView) {
+        val token = app.vault.read() ?: return startSignIn(hosted)
+        signIn?.cancelled = true
+        signIn = null
+        title.text = "Signed in"
+        body.text = "Checking your questions…"
+        inBackground({ hosted.account(token) }) { result ->
+            if (app.vault.read() != token) return@inBackground
+            result.onSuccess {
+                body.text = "${it.email}\n\n" + if (it.paid) "${it.left} of ${it.limit} questions left this month."
+                else "${it.left} of ${it.limit} free questions left."
+            }.onFailure {
+                if (it is HostedService.SignedOut) setKey(null) else body.text = it.message
+            }
+        }
+    }
+
+    /** Shows a code for a phone to approve, then waits for that to happen. */
+    private fun startSignIn(hosted: HostedService) {
+        signIn?.cancelled = true
+        val attempt = SignIn().also { signIn = it }
+        val title = findViewById<TextView>(R.id.pair_title)
+        val body = findViewById<TextView>(R.id.pair_body)
+        val qr = findViewById<ImageView>(R.id.qr)
+        qr.visibility = View.GONE
+        title.text = "Sign in with your phone"
+        body.text = "Getting a code…"
+        fun ifCurrent(block: () -> Unit) = runOnUiThread { if (!attempt.cancelled && !isDestroyed) block() }
+        thread(name = "sign-in", isDaemon = true) {
+            try {
+                val device = hosted.startSignIn()
+                ifCurrent {
+                    qr.setImageBitmap(qrCode(device.url))
+                    qr.visibility = View.VISIBLE
+                    body.text = "Scan, then enter your email. Check that your phone shows this code:\n\n${device.code.chunked(4).joinToString("-")}"
+                }
+                while (!attempt.cancelled) {
+                    Thread.sleep(3_000)
+                    if (attempt.cancelled) break
+                    // A dropped connection shouldn't end the wait; the server says when the code has expired.
+                    val token = try { hosted.claim(device) } catch (e: java.io.IOException) { continue }
+                    if (token != null) {
+                        ifCurrent { setKey(token) }
+                        break
+                    }
+                }
+            } catch (e: HostedService.CodeExpired) {
+                ifCurrent { qr.visibility = View.GONE; body.text = "That code has expired. Choose “Get a new code”." }
+            } catch (e: Exception) {
+                ifCurrent { qr.visibility = View.GONE; body.text = "${HostedService.describe(e)} Then choose “Get a new code”." }
+            }
+        }
+    }
+
+    private fun <T> inBackground(work: () -> T, done: (Result<T>) -> Unit) {
+        thread(isDaemon = true) {
+            val result = runCatching(work).recoverCatching { throw if (it is HostedService.SignedOut) it else Exception(HostedService.describe(it)) }
+            runOnUiThread { if (!isDestroyed) done(result) }
+        }
+    }
+
+    private fun message(text: String) {
+        AlertDialog.Builder(this).setMessage(text).setPositiveButton("OK", null).show()
+    }
+
     private fun stopPairing() {
         pairing?.stop()
         pairing = null
     }
 
     private fun setKey(key: String?) {
-        runCatching { app.vault.write(key) }.onFailure {
-            AlertDialog.Builder(this).setMessage("This TV couldn’t store the key securely.").setPositiveButton("OK", null).show()
-        }
+        runCatching { app.vault.write(key) }.onFailure { message("This TV couldn’t store your sign-in securely.") }
         refresh()
     }
 
@@ -113,8 +206,7 @@ class SettingsActivity : Activity() {
             .setPositiveButton("Save") { _, _ ->
                 val key = field.text.toString().trim()
                 if (PairingServer.looksLikeKey(key)) setKey(key)
-                else AlertDialog.Builder(this).setMessage("That doesn’t look like an API key. It should start with sk-ant-")
-                    .setPositiveButton("OK", null).show()
+                else message("That doesn’t look like an API key. It should start with sk-ant-")
             }
             .show()
     }

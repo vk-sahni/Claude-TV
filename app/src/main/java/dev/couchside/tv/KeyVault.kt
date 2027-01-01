@@ -10,13 +10,13 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Holds the user's API key. */
+/** Holds the user's API key or, with a Couchside server, their sign-in. */
 interface KeyVault {
     fun read(): String?
     fun write(key: String?)
 }
 
-/** Encrypts the API key with an AES key that stays inside the Android Keystore. */
+/** Encrypts it with an AES key that stays inside the Android Keystore. */
 class KeystoreVault(context: Context) : KeyVault {
     private val sp = context.getSharedPreferences("vault", Context.MODE_PRIVATE)
 

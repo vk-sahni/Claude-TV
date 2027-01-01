@@ -31,8 +31,9 @@ interface AnswerListener {
     fun onError(message: String)
 }
 
-class ClaudeService(private val baseUrl: String? = null) {
-    private var cached: Pair<String, AnthropicClient>? = null
+/** Something that can answer a chat. [credential] is an API key or a sign-in, depending on the version. */
+interface Answerer {
+    fun ask(credential: String, turns: List<Turn>, options: AskOptions, listener: AnswerListener): Call
 
     /** A running request. [cancel] is safe on any thread, including the main one. */
     class Call {
@@ -55,15 +56,20 @@ class ClaudeService(private val baseUrl: String? = null) {
             stream?.let { thread { runCatching { it.close() } } }
         }
     }
+}
 
-    fun ask(apiKey: String, turns: List<Turn>, options: AskOptions, listener: AnswerListener): Call {
-        val call = Call()
+/** Talks to Claude directly with the user's own API key. */
+class ClaudeService(private val baseUrl: String? = null) : Answerer {
+    private var cached: Pair<String, AnthropicClient>? = null
+
+    override fun ask(credential: String, turns: List<Turn>, options: AskOptions, listener: AnswerListener): Answerer.Call {
+        val call = Answerer.Call()
         val history = turns.toList()
-        thread(name = "claude-request") { run(call, apiKey, history, options, listener) }
+        thread(name = "claude-request") { run(call, credential, history, options, listener) }
         return call
     }
 
-    private fun run(call: Call, apiKey: String, turns: List<Turn>, options: AskOptions, listener: AnswerListener) {
+    private fun run(call: Answerer.Call, apiKey: String, turns: List<Turn>, options: AskOptions, listener: AnswerListener) {
         val text = StringBuilder()
         val sources = LinkedHashSet<String>()
         try {
@@ -98,7 +104,7 @@ class ClaudeService(private val baseUrl: String? = null) {
     }
 
     private fun stream(
-        client: AnthropicClient, params: MessageCreateParams, call: Call, text: StringBuilder, listener: AnswerListener,
+        client: AnthropicClient, params: MessageCreateParams, call: Answerer.Call, text: StringBuilder, listener: AnswerListener,
     ): BetaMessage {
         val accumulator = BetaMessageAccumulator.create()
         client.beta().messages().createStreaming(params).use { response ->

@@ -120,19 +120,46 @@ class ScreensTest {
 
     @Test fun failedQuestionReturnsToInput() {
         val server = MockWebServer()
-        server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
-        val field = CouchsideApp::class.java.getDeclaredField("claude").apply { isAccessible = true }
-        field.set(app, ClaudeService(server.url("/").toString().trimEnd('/')))
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"Sign in again in Settings."}"""))
+        app.hosted = HostedService(server.url("/").toString().trimEnd('/'))
         val a = launch(MainActivity::class.java)
         val input = a.findViewById<EditText>(R.id.input)
         input.setText("Hello?")
         a.findViewById<View>(R.id.send).performClick()
         val status = a.findViewById<TextView>(R.id.status)
         val until = System.currentTimeMillis() + 20_000
-        while (!status.text.contains("accepted") && System.currentTimeMillis() < until) { Thread.sleep(50); idle() }
-        assertTrue(status.text.toString(), status.text.contains("accepted"))
+        while (!status.text.contains("Sign in again") && System.currentTimeMillis() < until) { Thread.sleep(50); idle() }
+        assertTrue(status.text.toString(), status.text.contains("Sign in again"))
         assertEquals("Hello?", input.text.toString())
         shoot(a, "7-error")
+        server.shutdown()
+    }
+
+    /** Waits for background threads as well as the main one. */
+    private fun waitFor(what: () -> Boolean) {
+        val until = System.currentTimeMillis() + 20_000
+        while (!what() && System.currentTimeMillis() < until) { Thread.sleep(50); idle() }
+        assertTrue(what())
+    }
+
+    @Test fun signsInToServer() {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"secret":"s","code":"BCDF2345","url":"https://couchside.example.com/link?code=BCDF2345"}"""))
+        server.enqueue(MockResponse().setBody("""{"status":"waiting"}"""))
+        server.enqueue(MockResponse().setBody("""{"status":"ok","token":"tok"}"""))
+        server.enqueue(MockResponse().setBody("""{"email":"ana@example.com","plan":"free","limit":10,"used":2,"left":8}"""))
+        app.vault = MemoryVault(null)
+        app.hosted = HostedService(server.url("/").toString().trimEnd('/'))
+        val home = launch(MainActivity::class.java)
+        assertEquals("Sign in", (home.focused as TextView).text.toString())
+        shoot(home, "8-signed-out")
+        val settings = launch(SettingsActivity::class.java)
+        val body = settings.findViewById<TextView>(R.id.pair_body)
+        waitFor { body.text.contains("BCDF-2345") }
+        shoot(settings, "9-sign-in")
+        waitFor { body.text.contains("8 of 10 free questions left") }
+        assertEquals("tok", app.vault.read())
+        shoot(settings, "10-signed-in")
         server.shutdown()
     }
 }
