@@ -20,7 +20,19 @@ interface KeyVault {
 class KeystoreVault(context: Context) : KeyVault {
     private val sp = context.getSharedPreferences("vault", Context.MODE_PRIVATE)
 
+    // Keystore calls are slow on some TVs, and the screens ask often.
+    private var loaded = false
+    private var value: String? = null
+
     override fun read(): String? {
+        if (!loaded) {
+            value = decrypt()
+            loaded = true
+        }
+        return value
+    }
+
+    private fun decrypt(): String? {
         val stored = sp.getString("key", null) ?: return null
         return try {
             val raw = Base64.decode(stored, Base64.NO_WRAP)
@@ -35,12 +47,16 @@ class KeystoreVault(context: Context) : KeyVault {
     override fun write(key: String?) {
         if (key == null) {
             sp.edit().remove("key").apply()
+            value = null
+            loaded = true
             return
         }
         val cipher = Cipher.getInstance(TRANSFORM)
         cipher.init(Cipher.ENCRYPT_MODE, secret())
         val raw = cipher.iv + cipher.doFinal(key.toByteArray())
         sp.edit().putString("key", Base64.encodeToString(raw, Base64.NO_WRAP)).apply()
+        value = key
+        loaded = true
     }
 
     private fun secret(): SecretKey {

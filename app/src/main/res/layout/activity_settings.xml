@@ -54,6 +54,7 @@
             android:layout_height="250dp"
             android:layout_marginTop="14dp"
             android:layout_marginBottom="14dp"
+            android:scaleType="center"
             android:contentDescription="QR code that opens the setup page on your phone" />
 
         <TextView

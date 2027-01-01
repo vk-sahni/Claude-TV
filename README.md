@@ -51,6 +51,11 @@ Questions go from the TV to Anthropic's API and nowhere else. The API key is enc
 Android Keystore. When you send it from your phone it is masked with a one-time code from the QR code, so it
 doesn't cross your Wi-Fi in readable form. Voice input is handled by the TV's own speech service.
 
+## Sync with claude.ai
+
+There isn't any. Anthropic has no public way for other apps to read personal claude.ai chats, so chats on the TV
+and chats in the Claude app stay separate.
+
 ## Build
 
 Needs JDK 21 and the Android SDK (platform 36).

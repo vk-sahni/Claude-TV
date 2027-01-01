@@ -38,6 +38,7 @@ class SettingsActivity : Activity() {
         }
         row({ "Delete all chats" }) { confirm("Delete every saved chat?", "Delete") { app.chats.clear() } }
         row({ "Done" }) { finish() }
+        window.decorView.post { findViewById<LinearLayout>(R.id.options).getChildAt(1).requestFocus() }
     }
 
     override fun onStart() {
@@ -124,8 +125,12 @@ class SettingsActivity : Activity() {
     }
 
     private fun qrCode(text: String): Bitmap {
-        val bits = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 750, 750, mapOf(EncodeHintType.MARGIN to 3))
+        // One pixel per module, then a native resize: much quicker on slow TVs than filling every pixel here.
+        val bits = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 3))
         val pixels = IntArray(bits.width * bits.height) { if (bits[it % bits.width, it / bits.width]) 0xFF000000.toInt() else -1 }
-        return Bitmap.createBitmap(pixels, bits.width, bits.height, Bitmap.Config.ARGB_8888)
+        val small = Bitmap.createBitmap(pixels, bits.width, bits.height, Bitmap.Config.ARGB_8888)
+        // A whole number of screen pixels per module keeps the code crisp for the camera.
+        val scale = maxOf(1, (250 * resources.displayMetrics.density).toInt() / bits.width)
+        return Bitmap.createScaledBitmap(small, bits.width * scale, bits.height * scale, false)
     }
 }

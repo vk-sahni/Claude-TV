@@ -91,7 +91,9 @@ class ScreensTest {
     @Test fun emptyAndSettings() {
         seed()
         shoot(launch(MainActivity::class.java), "3-home")
-        shoot(launch(SettingsActivity::class.java), "4-settings")
+        val settings = launch(SettingsActivity::class.java)
+        assertTrue((settings.focused as TextView).text.startsWith("Model"))
+        shoot(settings, "4-settings")
     }
 
     @Test fun remoteScrollsThenReachesComposer() {
