@@ -3,6 +3,8 @@ package dev.couchside.tv
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -38,6 +40,8 @@ class MainActivity : Activity() {
     private lateinit var send: Button
     private lateinit var read: Button
 
+    private var handheld = false
+    private var rail: View? = null // the chat list, when it opens over the chat
     private var chat = Chat()
     private var call: Answerer.Call? = null
     private var question: View? = null
@@ -46,7 +50,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+        handheld = isHandheld
+        setContentView(if (handheld) R.layout.activity_main_phone else R.layout.activity_main)
         markwon = Markwon.builder(this).usePlugin(TablePlugin.create(this)).build()
         chatList = findViewById(R.id.chats)
         transcript = findViewById(R.id.transcript)
@@ -56,6 +61,18 @@ class MainActivity : Activity() {
         input = findViewById(R.id.input)
         send = findViewById(R.id.send)
         read = findViewById(R.id.read)
+
+        if (handheld) {
+            padForSystemBars(findViewById(R.id.root))
+            rail = findViewById(R.id.rail)
+            findViewById<View>(R.id.menu).setOnClickListener {
+                getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(input.windowToken, 0)
+                rail?.run { visibility = if (visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+            }
+            // Wraps long questions while the keyboard keeps its Send key.
+            input.setHorizontallyScrolling(false)
+            input.maxLines = 4
+        }
 
         findViewById<View>(R.id.new_chat).setOnClickListener { open(Chat()); focusStart() }
         findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
@@ -108,6 +125,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         when {
+            rail?.visibility == View.VISIBLE -> rail?.visibility = View.GONE
             call != null -> stopAnswer()
             reading -> stopReading()
             else -> @Suppress("DEPRECATION") super.onBackPressed()
@@ -124,6 +142,7 @@ class MainActivity : Activity() {
             input.text.clear()
         }
         chat = next
+        rail?.visibility = View.GONE
         status("")
         messages.removeAllViews()
         question = null
@@ -177,12 +196,16 @@ class MainActivity : Activity() {
         findViewById<TextView>(R.id.empty_title).setText(
             if (hasKey) R.string.empty_title else if (hosted) R.string.empty_signed_out_title else R.string.empty_no_key_title
         )
-        findViewById<TextView>(R.id.empty_body).setText(if (hosted) R.string.empty_signed_out_body else R.string.empty_no_key_body)
+        findViewById<TextView>(R.id.empty_body).setText(
+            if (hosted) (if (handheld) R.string.empty_signed_out_body_phone else R.string.empty_signed_out_body)
+            else if (handheld) R.string.empty_no_key_body_phone else R.string.empty_no_key_body
+        )
         findViewById<View>(R.id.empty_body).visibility = if (hasKey) View.GONE else View.VISIBLE
         val box = findViewById<LinearLayout>(R.id.starters)
         box.removeAllViews()
         fun add(label: String, action: () -> Unit) = box.addView(Button(this, null, 0, R.style.Btn).apply {
             text = label
+            if (handheld) setPadding(dp(18), dp(10), dp(18), dp(10))
             setOnClickListener { action() }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = dp(10) })
         if (hasKey) resources.getStringArray(R.array.starters).forEach { s -> add(s) { submit(s) } }
@@ -219,7 +242,7 @@ class MainActivity : Activity() {
 
         var latest = ""
         var drawQueued = false
-        mine = app.claude.ask(key, current.turns, AskOptions(app.prefs.model, app.prefs.depth, app.prefs.webSearch),
+        mine = app.claude.ask(key, current.turns, AskOptions(app.prefs.model, app.prefs.depth, app.prefs.webSearch, handheld),
             object : AnswerListener {
                 override fun onSearching() { ifCurrent { status("Searching the web…") } }
 
@@ -248,7 +271,7 @@ class MainActivity : Activity() {
                         current.updated = System.currentTimeMillis()
                         answer.show(text, sources)
                         val saved = runCatching { app.chats.save(current) }.isSuccess
-                        status(if (saved) note ?: "" else "This chat couldn’t be saved. The TV may be out of storage.")
+                        status(if (saved) note ?: "" else "This chat couldn’t be saved. This device may be out of storage.")
                         refresh()
                         refreshChatList()
                         pinQuestion()
@@ -291,7 +314,7 @@ class MainActivity : Activity() {
             stopReading()
             @Suppress("DEPRECATION") startActivityForResult(intent, SPEECH)
         } catch (e: ActivityNotFoundException) {
-            status("This TV has no voice input. Use the keyboard instead.", warn = true)
+            status("This device has no voice input. Use the keyboard instead.", warn = true)
         }
     }
 
@@ -327,7 +350,7 @@ class MainActivity : Activity() {
                     tts?.shutdown()
                     tts = null
                     stopReading()
-                    status("This TV has no text-to-speech voice installed.", warn = true)
+                    status("This device has no text-to-speech voice installed.", warn = true)
                 }
             }
         }
@@ -355,7 +378,7 @@ class MainActivity : Activity() {
     private fun addQuestion(text: String) = TextView(this).also {
         it.text = text
         it.setTextColor(getColor(R.color.text))
-        it.setTextSize(TypedValue.COMPLEX_UNIT_SP, app.prefs.textSize.sp)
+        it.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize)
         it.setBackgroundResource(R.drawable.question_bg)
         it.setPadding(dp(16), dp(10), dp(16), dp(10))
         messages.addView(it, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
@@ -363,8 +386,13 @@ class MainActivity : Activity() {
 
     private fun addAnswer() = TextView(this).also {
         it.setTextColor(getColor(R.color.text))
-        it.setTextSize(TypedValue.COMPLEX_UNIT_SP, app.prefs.textSize.sp)
+        it.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize)
         it.setLineSpacing(0f, 1.25f)
+        if (handheld) it.setOnLongClickListener { view ->
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Answer", (view as TextView).text.toString()))
+            status("Answer copied.")
+            true
+        }
         it.setPadding(0, dp(12), 0, dp(16))
         messages.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
@@ -384,6 +412,9 @@ class MainActivity : Activity() {
         status.text = text
         status.setTextColor(getColor(if (warn) R.color.warn else R.color.muted))
     }
+
+    /** The sizes are chosen for a sofa, so a phone in the hand needs less. */
+    private val textSize get() = app.prefs.textSize.sp * if (handheld) 0.82f else 1f
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 

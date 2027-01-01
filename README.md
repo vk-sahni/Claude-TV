@@ -1,6 +1,7 @@
 # Couchside
 
-Chat with Claude on an Android TV or Google TV, using the remote.
+Chat with Claude on an Android TV or Google TV, using the remote. The same APK also runs on
+Android phones and tablets, with a one-column layout.
 
 Couchside is an independent, unofficial app. It isn't made or endorsed by Anthropic.
 
@@ -32,6 +33,11 @@ Newer TVs show a different port, and ask you to run `adb pair` first.
 *Send files to TV*. Open it in a file manager on the TV and allow installs from that app when asked.
 
 Then open Couchside, choose **Connect API key**, and scan the QR code with a phone on the same Wi-Fi.
+
+### On a phone
+
+Open the APK on the phone and allow installs from that app when asked. Then tap **Connect API key**, then **Add API key**,
+and paste your key. Hold a chat to delete it, or an answer to copy it.
 
 ## Two versions
 

@@ -21,8 +21,8 @@ android {
         applicationId = "dev.couchside.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         // Set to the address of a Couchside server to build the version people sign in to.
         // Left empty, each person uses their own API key.
         val serverUrl = (project.findProperty("couchsideServerUrl") as String?).orEmpty().trimEnd('/')

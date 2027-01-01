@@ -2,7 +2,9 @@ package dev.couchside.tv
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -20,6 +22,7 @@ import com.google.zxing.qrcode.QRCodeWriter
 import kotlin.concurrent.thread
 
 class SettingsActivity : Activity() {
+    private var handheld = false
     private var pairing: PairingServer? = null
     private val rows = mutableListOf<() -> Unit>()
 
@@ -27,7 +30,9 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         // Keeps the QR code and a typed key out of screenshots and recordings.
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        setContentView(R.layout.activity_settings)
+        handheld = isHandheld
+        setContentView(if (handheld) R.layout.activity_settings_phone else R.layout.activity_settings)
+        if (handheld) padForSystemBars(findViewById(R.id.root))
         val prefs = app.prefs
 
         if (app.hosted == null) {
@@ -38,20 +43,20 @@ class SettingsActivity : Activity() {
         row({ "Text size: ${prefs.textSize.label}" }) { prefs.textSize = prefs.textSize.next() }
         val hosted = app.hosted
         if (hosted == null) {
-            row({ if (app.vault.read() == null) "Type API key with the remote" else "Remove API key" }) {
-                if (app.vault.read() == null) typeKey() else confirm("Remove the API key from this TV?", "Remove") { setKey(null) }
+            row({ if (app.vault.read() == null) if (handheld) "Add API key" else "Type API key with the remote" else "Remove API key" }) {
+                if (app.vault.read() == null) typeKey() else confirm("Remove the API key from this device?", "Remove") { setKey(null) }
             }
         } else {
-            row({ if (app.vault.read() == null) "Get a new code" else "Sign out" }) {
+            row({ if (app.vault.read() == null) if (handheld) "Sign in" else "Get a new code" else "Sign out" }) {
                 val token = app.vault.read()
-                if (token == null) startSignIn(hosted) else confirm("Sign out of this TV?", "Sign out") {
+                if (token == null) startSignIn(hosted) else confirm("Sign out of this device?", "Sign out") {
                     inBackground({ hosted.signOut(token) }) {}
                     setKey(null)
                 }
             }
             row({ "Delete my account" }) {
                 val token = app.vault.read() ?: return@row message("Sign in first.")
-                confirm("Delete your account? Any time left on a plan is lost. Chats saved on this TV stay until you delete them.", "Delete") {
+                confirm("Delete your account? Any time left on a plan is lost. Chats saved on this device stay until you delete them.", "Delete") {
                     inBackground({ hosted.deleteAccount(token) }) { result ->
                         result.onSuccess { setKey(null) }.onFailure { message(it.message.orEmpty()) }
                     }
@@ -71,6 +76,16 @@ class SettingsActivity : Activity() {
     override fun onStop() {
         super.onStop()
         stopPairing()
+        // On a phone, signing in happens in the browser while this screen waits behind it.
+        if (!handheld) cancelSignIn()
+    }
+
+    override fun onDestroy() {
+        cancelSignIn()
+        super.onDestroy()
+    }
+
+    private fun cancelSignIn() {
         signIn?.cancelled = true
         signIn = null
     }
@@ -95,8 +110,14 @@ class SettingsActivity : Activity() {
         if (app.vault.read() != null) {
             stopPairing()
             title.text = "API key connected"
-            body.text = "It’s stored encrypted on this TV and only sent to Anthropic. Questions are billed to your " +
+            body.text = "It’s stored encrypted on this device and only sent to Anthropic. Questions are billed to your " +
                 "Claude Console account; web searches cost extra."
+            return
+        }
+        if (handheld) {
+            title.text = "Connect your API key"
+            body.text = "Create a key at https://platform.claude.com/settings/keys and copy it. Then tap “Add API key” above and paste it.\n\n" +
+                "API use is billed there, separately from a claude.ai subscription."
             return
         }
         val address = PairingServer.localAddress()
@@ -120,9 +141,16 @@ class SettingsActivity : Activity() {
     private var signIn: SignIn? = null
 
     private fun showAccount(hosted: HostedService, title: TextView, body: TextView) {
-        val token = app.vault.read() ?: return startSignIn(hosted)
-        signIn?.cancelled = true
-        signIn = null
+        val token = app.vault.read()
+        if (token == null) {
+            if (!handheld) return startSignIn(hosted)
+            if (signIn == null) {
+                title.text = "Signed out"
+                body.text = "Tap “Sign in” above to continue in your browser."
+            }
+            return
+        }
+        cancelSignIn()
         title.text = "Signed in"
         body.text = "Checking your questions…"
         inBackground({ hosted.account(token) }) { result ->
@@ -144,16 +172,21 @@ class SettingsActivity : Activity() {
         val body = findViewById<TextView>(R.id.pair_body)
         val qr = findViewById<ImageView>(R.id.qr)
         qr.visibility = View.GONE
-        title.text = "Sign in with your phone"
+        title.text = if (handheld) "Sign in" else "Sign in with your phone"
         body.text = "Getting a code…"
         fun ifCurrent(block: () -> Unit) = runOnUiThread { if (!attempt.cancelled && !isDestroyed) block() }
         thread(name = "sign-in", isDaemon = true) {
             try {
                 val device = hosted.startSignIn()
-                ifCurrent {
+                val code = device.code.chunked(4).joinToString("-")
+                if (handheld) ifCurrent {
+                    body.text = "Sign in on the page that opens, then come back here. It should show this code:\n\n$code"
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(device.url))) }
+                        .onFailure { body.text = "Open this page in a browser: ${device.url}" }
+                } else ifCurrent {
                     qr.setImageBitmap(qrCode(device.url))
                     qr.visibility = View.VISIBLE
-                    body.text = "Scan, then enter your email. Check that your phone shows this code:\n\n${device.code.chunked(4).joinToString("-")}"
+                    body.text = "Scan, then enter your email. Check that your phone shows this code:\n\n$code"
                 }
                 while (!attempt.cancelled) {
                     Thread.sleep(3_000)
@@ -166,9 +199,9 @@ class SettingsActivity : Activity() {
                     }
                 }
             } catch (e: HostedService.CodeExpired) {
-                ifCurrent { qr.visibility = View.GONE; body.text = "That code has expired. Choose “Get a new code”." }
+                ifCurrent { qr.visibility = View.GONE; body.text = "That code has expired. Choose “${if (handheld) "Sign in" else "Get a new code"}”." }
             } catch (e: Exception) {
-                ifCurrent { qr.visibility = View.GONE; body.text = "${HostedService.describe(e)} Then choose “Get a new code”." }
+                ifCurrent { qr.visibility = View.GONE; body.text = "${HostedService.describe(e)} Then choose “${if (handheld) "Sign in" else "Get a new code"}”." }
             }
         }
     }
@@ -190,7 +223,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun setKey(key: String?) {
-        runCatching { app.vault.write(key) }.onFailure { message("This TV couldn’t store your sign-in securely.") }
+        runCatching { app.vault.write(key) }.onFailure { message("This device couldn’t store your sign-in securely.") }
         refresh()
     }
 

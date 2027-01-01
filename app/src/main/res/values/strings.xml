@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name">Couchside</string>
     <string name="tagline">Claude on your TV (unofficial)</string>
+    <string name="chats">Chats</string>
+    <string name="chats_help">Hold a chat to delete it. Hold an answer to copy it. Claude on your phone (unofficial).</string>
+    <string name="empty_no_key_body_phone">Couchside needs an API key from your Claude Console account. You only add it once.</string>
+    <string name="empty_signed_out_body_phone">Sign in with your email. Your first questions are free.</string>
     <string name="new_chat">New chat</string>
     <string name="settings">Settings</string>
     <string name="ask_hint">Ask anything</string>

@@ -3,6 +3,7 @@ package dev.couchside.tv
 import android.content.Context
 import android.util.AttributeSet
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.widget.ScrollView
 
 /** A chat transcript that the remote's up and down keys scroll. Down at the end moves on to the composer. */
@@ -13,6 +14,18 @@ class TranscriptView(context: Context, attrs: AttributeSet?) : ScrollView(contex
     init {
         isFocusable = true
         descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+    }
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        if (touching) userScrolled = true
+    }
+
+    private var touching = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        touching = event.actionMasked != MotionEvent.ACTION_UP && event.actionMasked != MotionEvent.ACTION_CANCEL
+        return super.dispatchTouchEvent(event)
     }
 
     override fun executeKeyEvent(event: KeyEvent): Boolean {

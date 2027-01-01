@@ -39,10 +39,10 @@ class HostedService(private val baseUrl: String) : Answerer {
 
     fun deleteAccount(token: String) { request("DELETE", "/v1/account", token) }
 
-    /** The server chooses the model and its settings, so [options] is not used. */
+    /** The server chooses the model and its settings, so [options] only says which screen this is. */
     override fun ask(credential: String, turns: List<Turn>, options: AskOptions, listener: AnswerListener): Answerer.Call {
         val call = Answerer.Call()
-        val body = JSONObject().put("turns", JSONArray().apply {
+        val body = JSONObject().put("screen", if (options.handheld) "web" else "tv").put("turns", JSONArray().apply {
             turns.forEach { put(JSONObject().put("role", if (it.fromUser) "user" else "assistant").put("text", it.text)) }
         })
         thread(name = "hosted-request") {
@@ -124,7 +124,7 @@ class HostedService(private val baseUrl: String) : Answerer {
     companion object {
         fun describe(e: Throwable): String = when (e) {
             is Refused -> e.message!!
-            is IOException -> "Can’t reach Couchside. Check the TV’s internet connection."
+            is IOException -> "Can’t reach Couchside. Check your internet connection."
             else -> "Something went wrong. Please try again."
         }
     }

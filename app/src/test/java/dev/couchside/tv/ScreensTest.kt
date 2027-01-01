@@ -162,4 +162,63 @@ class ScreensTest {
         shoot(settings, "10-signed-in")
         server.shutdown()
     }
+
+    private fun asPhone() {
+        shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_TOUCHSCREEN, true)
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-port-xxhdpi-finger") fun phoneSetup() {
+        asPhone()
+        app.vault = MemoryVault(null)
+        shoot(launch(MainActivity::class.java), "p1-no-key")
+        val settings = launch(SettingsActivity::class.java)
+        assertEquals(View.GONE, settings.findViewById<View>(R.id.qr).visibility)
+        shoot(settings, "p2-settings")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-port-xxhdpi-finger") fun phoneChats() {
+        asPhone()
+        seed()
+        val a = launch(MainActivity::class.java)
+        shoot(a, "p3-home")
+        val rail = a.findViewById<View>(R.id.rail)
+        a.findViewById<View>(R.id.menu).performClick()
+        assertEquals(View.VISIBLE, rail.visibility)
+        shoot(a, "p4-chats")
+        a.findViewById<LinearLayout>(R.id.chats).getChildAt(0).performClick()
+        assertEquals(View.GONE, rail.visibility)
+        shoot(a, "p5-chat")
+        a.findViewById<LinearLayout>(R.id.messages).getChildAt(1).performLongClick()
+        val copied = a.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text
+        assertTrue(copied.startsWith("Arrival fits best"))
+        // Android 15 lays the app out behind the bars, and the keyboard.
+        val bars = android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.statusBars(), android.graphics.Insets.of(0, 90, 0, 0))
+            .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, 900)).build()
+        val root = a.findViewById<View>(R.id.root)
+        root.dispatchApplyWindowInsets(bars)
+        assertEquals(90 to 900, root.paddingTop to root.paddingBottom)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-port-xxhdpi-finger") fun phoneSignsInWithBrowser() {
+        asPhone()
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("""{"secret":"s","code":"BCDF2345","url":"https://couchside.example.com/link?code=BCDF2345"}"""))
+        server.enqueue(MockResponse().setBody("""{"status":"ok","token":"tok"}"""))
+        server.enqueue(MockResponse().setBody("""{"email":"ana@example.com","plan":"free","limit":10,"used":2,"left":8}"""))
+        app.vault = MemoryVault(null)
+        app.hosted = HostedService(server.url("/").toString().trimEnd('/'))
+        val control = Robolectric.buildActivity(SettingsActivity::class.java).setup().visible()
+        val settings = control.get()
+        val options = settings.findViewById<LinearLayout>(R.id.options)
+        (0 until options.childCount).map { options.getChildAt(it) as TextView }.first { it.text.toString() == "Sign in" }.performClick()
+        val body = settings.findViewById<TextView>(R.id.pair_body)
+        waitFor { body.text.contains("BCDF-2345") }
+        assertEquals("https://couchside.example.com/link?code=BCDF2345", shadowOf(settings).nextStartedActivity.dataString)
+        control.pause().stop() // the browser is in front
+        waitFor { app.vault.read() == "tok" }
+        control.restart().start().resume()
+        waitFor { body.text.contains("8 of 10") || server.requestCount >= 3 }
+        server.shutdown()
+    }
 }

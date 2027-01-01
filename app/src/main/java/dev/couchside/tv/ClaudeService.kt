@@ -21,7 +21,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.concurrent.thread
 
-class AskOptions(val model: ModelChoice, val depth: Depth, val webSearch: Boolean)
+class AskOptions(val model: ModelChoice, val depth: Depth, val webSearch: Boolean, val handheld: Boolean = false)
 
 /** Callbacks arrive on a background thread. Exactly one of [onDone] and [onError] ends every request. */
 interface AnswerListener {
@@ -137,7 +137,7 @@ class ClaudeService(private val baseUrl: String? = null) : Answerer {
         val params = MessageCreateParams.builder()
             .model(options.model.id)
             .maxTokens(64_000)
-            .system("$SYSTEM Today is $today.")
+            .system("${if (options.handheld) PHONE else TV} $STYLE Today is $today.")
             .outputConfig(BetaOutputConfig.builder().effort(options.depth.effort).build())
             .cacheControl(BetaCacheControlEphemeral.builder().build())
         if (options.webSearch) params.addTool(BetaWebSearchTool20260318.builder().maxUses(5).build())
@@ -172,7 +172,7 @@ class ClaudeService(private val baseUrl: String? = null) : Answerer {
         is AnthropicServiceException ->
             if (e.statusCode() >= 500) "Claude is busy right now. Try again in a moment."
             else "Claude couldn’t answer: ${apiMessage(e)}"
-        is AnthropicIoException, is java.io.IOException -> "Can’t reach Claude. Check the TV’s internet connection."
+        is AnthropicIoException, is java.io.IOException -> "Can’t reach Claude. Check your internet connection."
         else -> "Something went wrong: ${e.message ?: e.javaClass.simpleName}"
     }
 
@@ -183,9 +183,11 @@ class ClaudeService(private val baseUrl: String? = null) : Answerer {
 
     private companion object {
         const val MAX_RESUMES = 4
-        const val SYSTEM = "You are answering in a TV app. People read your answers from a sofa several metres away, " +
-            "and sometimes have them read aloud, often with others in the room. Lead with the answer, keep paragraphs short, " +
-            "and prefer a few sentences or a short list unless they ask for depth. Avoid wide tables and long code blocks. " +
+        const val TV = "You are answering in a TV app. People read your answers from a sofa several metres away, " +
+            "and sometimes have them read aloud, often with others in the room. " +
             "They type with a remote or dictate, so expect brief or misheard wording."
+        const val PHONE = "You are answering in a phone app. People sometimes dictate, so expect brief or misheard wording."
+        const val STYLE = "Lead with the answer, keep paragraphs short, and prefer a few sentences or a short list " +
+            "unless they ask for depth. Avoid wide tables and long code blocks."
     }
 }
